@@ -1,0 +1,6 @@
+{
+  "name": "Pengaduan",
+  "description": "Aplikasi layanan pengaduan masyarakat untuk menyampaikan laporan, melampirkan bukti, dan memantau status penanganan secara real-time.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

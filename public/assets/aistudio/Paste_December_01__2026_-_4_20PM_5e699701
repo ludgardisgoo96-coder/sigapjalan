@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard Monitoring Pengaduan - Dinas PUPR</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Chakra+Petch:wght@600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background-color: #f8fafc; color: #0f172a; }
+    .font-display { font-family: 'Chakra Petch', sans-serif; }
+    .font-code { font-family: 'JetBrains Mono', monospace; }
+    .hazard-stripes { background: repeating-linear-gradient(-45deg, #f59e0b, #f59e0b 16px, #111827 16px, #111827 32px); }
+    .hazard-stripes-sm { background: repeating-linear-gradient(-45deg, #f59e0b, #f59e0b 10px, #111827 10px, #111827 20px); }
+    .hazard-stripes-red { background: repeating-linear-gradient(-45deg, #ef4444, #ef4444 10px, #111827 10px, #111827 20px); }
+
+    /* ===== LATAR BELAKANG ANIMASI KONSTRUKSI ===== */
+    #bgScene { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    #bgScene svg { width: 100%; height: 100%; display: block; }
+    .bg-grid-drift { animation: bgDrift 40s linear infinite; }
+    .bg-jib { transform-origin: 0px 300px; animation: bgJib 14s ease-in-out infinite alternate; }
+    .bg-trolley { animation: bgTrolley 16s ease-in-out infinite alternate; }
+    .bg-swing { transform-origin: 120px 314px; animation: bgSwing 4.5s ease-in-out infinite alternate; }
+    .bg-arm { transform-origin: 20px -50px; animation: bgArm 7s ease-in-out infinite alternate; }
+    .bg-truck { animation: bgTruck 45s linear infinite; }
+    .bg-dash { animation: bgDash 2.5s linear infinite; }
+    .bg-gear { transform-origin: 1340px 120px; animation: bgSpin 30s linear infinite; }
+    .bg-gear-rev { transform-origin: 90px 170px; animation: bgSpin 22s linear infinite reverse; }
+    .bg-cloud { animation: bgCloud 60s ease-in-out infinite alternate; }
+    .bg-cloud-2 { animation-duration: 80s; animation-direction: alternate-reverse; }
+    @keyframes bgDrift { to { transform: translate(48px, 48px); } }
+    @keyframes bgJib { from { transform: rotate(-1.2deg); } to { transform: rotate(1deg); } }
+    @keyframes bgTrolley { from { transform: translateX(0); } to { transform: translateX(220px); } }
+    @keyframes bgSwing { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+    @keyframes bgArm { from { transform: rotate(-7deg); } to { transform: rotate(5deg); } }
+    @keyframes bgTruck { from { transform: translateX(-300px); } to { transform: translateX(1750px); } }
+    @keyframes bgDash { to { stroke-dashoffset: -70; } }
+    @keyframes bgSpin { to { transform: rotate(360deg); } }
+    @keyframes bgCloud { from { transform: translateX(-60px); } to { transform: translateX(160px); } }
+    /* ===== PETA LEAFLET ===== */
+    #leafletMap { background: #e2e8f0; }
+    .leaflet-container { font-family: 'Plus Jakarta Sans', sans-serif; }
+    .leaflet-control-layers { border: 2px solid #111 !important; border-radius: 10px !important; font-weight: 700; font-size: 12px; }
+    .pin-wrap { background: transparent; border: 0; }
+    .pin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 3px solid #111; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+    .pin::after { content: ''; position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #fff; top: 7px; left: 7px; }
+    /* Teks berjalan subjudul header */
+    .ticker-track { animation: tickerMove 18s linear infinite; }
+    .ticker-wrap:hover .ticker-track { animation-play-state: paused; }
+    @keyframes tickerMove { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) {
+      #bgScene * { animation: none !important; }
+      .ticker-track { animation: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col relative pb-12 selection:bg-amber-400 selection:text-black">
+
+  <!-- LATAR BELAKANG ANIMASI KONSTRUKSI -->
+  <div id="bgScene" aria-hidden="true">
+    <svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="bgSky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#fffbeb"/>
+          <stop offset="1" stop-color="#e2e8f0"/>
+        </linearGradient>
+        <pattern id="bgGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+          <path d="M48 0H0V48" fill="none" stroke="#94a3b8" stroke-width="1" opacity=".35"/>
+        </pattern>
+        <pattern id="bgLattice" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M0 0L20 20M20 0L0 20" stroke="#d97706" stroke-width="1.5" fill="none"/>
+        </pattern>
+        <pattern id="bgWin" width="26" height="30" patternUnits="userSpaceOnUse">
+          <rect x="8" y="8" width="10" height="14" fill="#fef3c7" opacity=".8"/>
+        </pattern>
+
+        <!-- Tower crane (titik pangkal di x=0, y=900) -->
+        <g id="bgCrane">
+          <rect x="-40" y="880" width="80" height="20" fill="#475569"/>
+          <rect x="-14" y="300" width="28" height="580" fill="url(#bgLattice)" stroke="#d97706" stroke-width="3"/>
+          <path d="M-14 300L0 230L14 300Z" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>
+          <g class="bg-jib">
+            <path d="M0 230L-120 296M0 230L400 296" stroke="#b45309" stroke-width="2" fill="none"/>
+            <rect x="-120" y="294" width="520" height="12" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>
+            <rect x="-120" y="306" width="44" height="38" fill="#475569"/>
+            <rect x="16" y="306" width="28" height="22" fill="#fbbf24" stroke="#92400e" stroke-width="2"/>
+            <g class="bg-trolley">
+              <rect x="110" y="306" width="20" height="8" fill="#334155"/>
+              <g class="bg-swing">
+                <line x1="120" y1="314" x2="120" y2="430" stroke="#334155" stroke-width="2"/>
+                <path d="M120 430v8a6 6 0 1 1-6 6" fill="none" stroke="#334155" stroke-width="3"/>
+                <rect x="98" y="450" width="44" height="26" fill="#64748b" stroke="#334155" stroke-width="2"/>
+                <path d="M98 450L142 476M142 450L98 476" stroke="#334155" stroke-width="1.5"/>
+              </g>
+            </g>
+          </g>
+        </g>
+      </defs>
+
+      <!-- Langit & grid blueprint -->
+      <rect width="1440" height="900" fill="url(#bgSky)"/>
+      <g class="bg-grid-drift"><rect x="-48" y="-48" width="1536" height="996" fill="url(#bgGrid)"/></g>
+
+      <!-- Awan -->
+      <g fill="#ffffff" opacity=".75">
+        <g class="bg-cloud"><ellipse cx="420" cy="110" rx="70" ry="20"/><ellipse cx="470" cy="98" rx="45" ry="18"/></g>
+        <g class="bg-cloud bg-cloud-2"><ellipse cx="980" cy="170" rx="80" ry="22"/><ellipse cx="1030" cy="156" rx="50" ry="18"/></g>
+      </g>
+
+      <!-- Roda gigi -->
+      <g class="bg-gear" fill="none" stroke="#f59e0b" opacity=".45">
+        <circle cx="1340" cy="120" r="44" stroke-width="14" stroke-dasharray="12 10"/>
+        <circle cx="1340" cy="120" r="34" stroke-width="4"/>
+        <circle cx="1340" cy="120" r="10" stroke-width="6"/>
+      </g>
+      <g class="bg-gear-rev" fill="none" stroke="#64748b" opacity=".35">
+        <circle cx="90" cy="170" r="32" stroke-width="12" stroke-dasharray="10 8"/>
+        <circle cx="90" cy="170" r="24" stroke-width="3"/>
+        <circle cx="90" cy="170" r="7" stroke-width="5"/>
+      </g>
+
+      <!-- Gedung dalam konstruksi -->
+      <g fill="#cbd5e1" stroke="#94a3b8" stroke-width="2" opacity=".7">
+        <rect x="330" y="640" width="110" height="220"/>
+        <rect x="600" y="560" width="130" height="300"/>
+        <rect x="900" y="600" width="120" height="260"/>
+        <rect x="1040" y="520" width="150" height="340"/>
+      </g>
+      <g fill="url(#bgWin)" opacity=".8">
+        <rect x="330" y="640" width="110" height="220"/>
+        <rect x="600" y="560" width="130" height="300"/>
+        <rect x="900" y="600" width="120" height="260"/>
+      </g>
+      <!-- Perancah (scaffolding) pada gedung kanan -->
+      <rect x="1040" y="520" width="150" height="340" fill="url(#bgLattice)" opacity=".35"/>
+      <rect x="1040" y="520" width="150" height="340" fill="none" stroke="#d97706" stroke-width="3" opacity=".6"/>
+
+      <!-- Tower crane kiri (besar) & kanan (kecil, dicerminkan) -->
+      <g opacity=".75">
+        <use href="#bgCrane" transform="translate(190 0)"/>
+        <use href="#bgCrane" transform="translate(1290 225) scale(-.75 .75)"/>
+      </g>
+
+      <!-- Jalan -->
+      <rect x="0" y="850" width="1440" height="50" fill="#334155" opacity=".55"/>
+      <rect x="0" y="846" width="1440" height="6" fill="#f59e0b" opacity=".7"/>
+      <line class="bg-dash" x1="0" y1="878" x2="1440" y2="878" stroke="#fbbf24" stroke-width="4" stroke-dasharray="40 30" opacity=".85"/>
+
+      <!-- Ekskavator -->
+      <g transform="translate(790 850)" opacity=".85">
+        <rect x="-62" y="-24" width="124" height="24" rx="12" fill="#334155"/>
+        <rect x="-42" y="-60" width="72" height="36" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>
+        <rect x="-4" y="-92" width="36" height="32" fill="#fbbf24" stroke="#92400e" stroke-width="2"/>
+        <rect x="4" y="-84" width="20" height="16" fill="#e0f2fe"/>
+        <g class="bg-arm">
+          <polyline points="20,-50 92,-112" fill="none" stroke="#f59e0b" stroke-width="10" stroke-linecap="round"/>
+          <polyline points="92,-112 132,-62" fill="none" stroke="#d97706" stroke-width="8" stroke-linecap="round"/>
+          <path d="M132 -62l18 8l-12 16l-16 -8z" fill="#475569"/>
+        </g>
+      </g>
+
+      <!-- Truk dump berjalan -->
+      <g transform="translate(0 842)" opacity=".85">
+        <g class="bg-truck">
+          <polygon points="0,-52 124,-52 124,-10 0,-10" fill="#f59e0b" stroke="#92400e" stroke-width="2"/>
+          <rect x="128" y="-40" width="48" height="30" fill="#334155"/>
+          <rect x="150" y="-34" width="20" height="14" fill="#e0f2fe"/>
+          <rect x="0" y="-10" width="176" height="6" fill="#1e293b"/>
+          <circle cx="26" cy="-2" r="12" fill="#0f172a"/>
+          <circle cx="96" cy="-2" r="12" fill="#0f172a"/>
+          <circle cx="150" cy="-2" r="12" fill="#0f172a"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <!-- HEADER UTAMA -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b-2 border-amber-400 shadow-md">
+    <div class="h-2 w-full hazard-stripes"></div>
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-12 h-12 rounded-xl bg-amber-400 border-2 border-black flex items-center justify-center text-black font-extrabold shadow-md flex-shrink-0">
+          <svg class="w-7 h-7 stroke-[2.2]" viewBox="0 0 24 24" fill="none" stroke="currentColor">
+            <path d="M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2z"/>
+            <path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/>
+            <path d="M4 15v-3a8 8 0 0 1 16 0v3"/>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xl sm:text-2xl font-black font-display tracking-tight text-slate-950 uppercase leading-none">
+              SIGAP JALAN <span class="bg-amber-400 px-2 py-0.5 rounded text-black border border-black/30 tracking-widest">PUPR</span>
+            </h1>
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold border border-emerald-300">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> SISTEM AKTIF
+            </span>
+          </div>
+          <div class="mt-1.5 flex items-center gap-2">
+            <span class="h-3.5 w-1 rounded-full bg-amber-500"></span>
+            <div class="ticker-wrap w-56 sm:w-96 overflow-hidden">
+              <div class="ticker-track flex w-max leading-tight">
+                <p class="pr-12 whitespace-nowrap text-[11px] sm:text-xs tracking-wide">
+                  <span class="text-slate-800 font-bold uppercase">Sistem Informasi Gerak Cepat Pengaduan Jalan</span>
+                  <span class="text-amber-500 font-black mx-2">•</span>
+                  <span class="text-slate-600 font-semibold">Dinas Pekerjaan Umum dan Penataan Ruang</span>
+                </p>
+                <p class="pr-12 whitespace-nowrap text-[11px] sm:text-xs tracking-wide" aria-hidden="true">
+                  <span class="text-slate-800 font-bold uppercase">Sistem Informasi Gerak Cepat Pengaduan Jalan</span>
+                  <span class="text-amber-500 font-black mx-2">•</span>
+                  <span class="text-slate-600 font-semibold">Dinas Pekerjaan Umum dan Penataan Ruang</span>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap">
+
+        <button onclick="openAllMap()" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-700 border-2 border-black text-amber-300 font-extrabold text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition" title="Lihat semua titik laporan di peta">
+          <span>🗺️</span><span>Peta Sebaran</span>
+        </button>
+
+        <button onclick="printReport()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border-2 border-black text-black font-extrabold text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition" title="Cetak laporan ke PDF">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+          <span>Cetak PDF</span>
+        </button>
+
+        <button onclick="loadData(true)" id="btnRefresh" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-black text-black font-extrabold text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition">
+          <svg id="refreshIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span id="refreshText">Perbarui Data</span>
+        </button>
+
+        <button onclick="openDeleteAllModal()" class="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 border-2 border-black text-white font-extrabold text-xs flex items-center gap-1.5 shadow-md active:scale-95 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          <span>Hapus Semua Data</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KONTEN -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 relative z-10">
+
+    <!-- 4 KARTU STATISTIK -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+      <div class="p-4 rounded-2xl bg-white border-2 border-slate-300 shadow-md relative overflow-hidden">
+        <div class="h-1.5 w-full bg-amber-400 absolute top-0 left-0"></div>
+        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider font-display">Total Laporan Masuk</p>
+        <h3 id="statTotal" class="text-3xl font-extrabold text-slate-950 font-display mt-1">0</h3>
+        <span class="text-[10px] text-slate-600 font-semibold">Tercatat di sistem PUPR</span>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-red-50 border-2 border-red-300 shadow-md relative overflow-hidden">
+        <div class="h-1.5 w-full bg-red-500 absolute top-0 left-0"></div>
+        <p class="text-[11px] font-bold text-red-700 uppercase tracking-wider font-display">Tingkat Kritis</p>
+        <h3 id="statKritis" class="text-3xl font-extrabold text-red-600 font-display mt-1">0</h3>
+        <span class="text-[10px] text-red-700 font-semibold">Prioritas darurat penanganan</span>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 shadow-md relative overflow-hidden">
+        <div class="h-1.5 w-full bg-amber-500 absolute top-0 left-0"></div>
+        <p class="text-[11px] font-bold text-amber-900 uppercase tracking-wider font-display">Sedang Ditangani</p>
+        <h3 id="statPenanganan" class="text-3xl font-extrabold text-amber-800 font-display mt-1">0</h3>
+        <span class="text-[10px] text-amber-900 font-semibold">Alat berat & personil aktif</span>
+      </div>
+
+      <div class="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 shadow-md relative overflow-hidden">
+        <div class="h-1.5 w-full bg-emerald-500 absolute top-0 left-0"></div>
+        <p class="text-[11px] font-bold text-emerald-800 uppercase tracking-wider font-display">Selesai Diperbaiki</p>
+        <h3 id="statSelesai" class="text-3xl font-extrabold text-emerald-700 font-display mt-1">0</h3>
+        <span class="text-[10px] text-emerald-800 font-semibold">Jalan kembali aman</span>
+      </div>
+    </div>
+
+    <!-- PENCARIAN & FILTER -->
+    <div class="p-4 rounded-2xl bg-white border-2 border-amber-400 shadow-md space-y-3">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="w-full sm:w-80 relative">
+          <input
+            type="text"
+            id="searchInput"
+            oninput="renderTable()"
+            placeholder="Cari lokasi jalan, nama, ID..."
+            class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 border-2 border-slate-300 text-slate-900 text-xs sm:text-sm font-medium focus:outline-none focus:border-amber-500"
+          >
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+          <button onclick="setFilterCategory('all')" id="btnCat-all" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border-2 border-black bg-amber-400 text-black shadow-sm">Semua</button>
+          <button onclick="setFilterCategory('jalan')" id="btnCat-jalan" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">Jalan Rusak</button>
+          <button onclick="setFilterCategory('longsor')" id="btnCat-longsor" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">Longsor</button>
+          <button onclick="setFilterCategory('jembatan')" id="btnCat-jembatan" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">Jembatan</button>
+          <button onclick="setFilterCategory('drainase')" id="btnCat-drainase" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">Drainase</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TABEL DATA -->
+    <div class="rounded-2xl bg-white border-2 border-slate-300 shadow-xl overflow-hidden">
+      <div class="h-1.5 w-full hazard-stripes-sm"></div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-amber-400 text-black uppercase font-display font-extrabold border-b-2 border-black text-[11px] tracking-wide">
+            <tr>
+              <th class="py-3 px-3">ID / Tanggal</th>
+              <th class="py-3 px-3">Kategori</th>
+              <th class="py-3 px-4">Lokasi & Detail Kerusakan</th>
+              <th class="py-3 px-3">Bahaya</th>
+              <th class="py-3 px-3">Foto Bukti</th>
+              <th class="py-3 px-3">Pelapor (Warga)</th>
+              <th class="py-3 px-4">Status & Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL DETAIL LAPORAN -->
+  <div id="detailModal" class="fixed inset-0 z-50 bg-black/75 hidden items-center justify-center p-4" onclick="if(event.target===this)closeDetailModal()">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden border-2 border-black shadow-2xl relative flex flex-col">
+      <div class="h-2 w-full hazard-stripes flex-shrink-0"></div>
+      <div id="detailHeader" class="px-5 py-4 border-b-2 border-black flex items-start justify-between gap-3 flex-shrink-0">
+        <div>
+          <p class="text-[11px] font-bold uppercase tracking-wider text-slate-600 font-display">Detail Laporan Pengaduan</p>
+          <h3 id="detailId" class="font-code font-bold text-lg text-slate-950"></h3>
+          <p id="detailTime" class="text-[11px] text-slate-600 font-mono"></p>
+        </div>
+        <button onclick="closeDetailModal()" class="w-9 h-9 rounded-lg border-2 border-black bg-white hover:bg-slate-100 font-extrabold text-black flex-shrink-0" title="Tutup">✕</button>
+      </div>
+      <div id="detailBody" class="p-5 overflow-y-auto space-y-4"></div>
+      <div class="px-5 py-3 border-t border-slate-200 flex justify-end flex-shrink-0 bg-slate-50">
+        <button onclick="closeDetailModal()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-black text-black font-extrabold text-xs shadow">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PENAMPIL FOTO -->
+  <div id="photoModal" class="fixed inset-0 bg-black/90 hidden items-center justify-center p-4" style="z-index:60" onclick="if(event.target===this)closePhotoModal()">
+    <div class="w-full max-w-4xl max-h-full flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <p id="photoCaption" class="text-white text-xs sm:text-sm font-bold font-code truncate"></p>
+        <div class="flex items-center gap-2">
+          <button onclick="downloadPhoto()" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-black text-black font-extrabold text-xs shadow">⬇️ Unduh Foto</button>
+          <button onclick="openPhotoNewTab()" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 border-2 border-black text-black font-extrabold text-xs shadow">↗ Buka di Tab Baru</button>
+          <button onclick="closePhotoModal()" class="w-9 h-9 rounded-xl bg-white hover:bg-slate-100 border-2 border-black text-black font-extrabold" title="Tutup">✕</button>
+        </div>
+      </div>
+      <div class="rounded-xl overflow-hidden border-2 border-amber-400 bg-black flex items-center justify-center">
+        <img id="photoViewerImg" src="" alt="Foto bukti laporan" class="max-w-full object-contain" style="max-height:78vh">
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL PETA LEAFLET (3 MODE) -->
+  <div id="mapModal" class="fixed inset-0 bg-black/80 hidden items-center justify-center p-3 sm:p-4" style="z-index:70" onclick="if(event.target===this)closeMapModal()">
+    <div class="bg-white rounded-2xl w-full max-w-5xl overflow-hidden border-2 border-black shadow-2xl flex flex-col" style="height:88vh">
+      <div class="h-2 w-full hazard-stripes flex-shrink-0"></div>
+      <div class="px-4 py-3 border-b-2 border-black bg-amber-400 flex items-center justify-between gap-3 flex-shrink-0">
+        <div class="min-w-0">
+          <p class="text-[11px] font-bold uppercase tracking-wider text-black/70 font-display">Peta Lokasi Pengaduan</p>
+          <h3 id="mapTitle" class="font-code font-bold text-sm sm:text-base text-black truncate"></h3>
+          <p id="mapSubtitle" class="text-[11px] text-black/70 font-mono truncate"></p>
+        </div>
+        <div class="flex items-center gap-2 flex-shrink-0">
+          <a id="mapGmapsLink" href="#" target="_blank" rel="noopener" class="hidden px-3 py-2 rounded-xl bg-white hover:bg-slate-100 border-2 border-black text-black font-extrabold text-xs shadow">↗ Google Maps</a>
+          <button onclick="closeMapModal()" class="w-9 h-9 rounded-xl bg-white hover:bg-slate-100 border-2 border-black text-black font-extrabold" title="Tutup">✕</button>
+        </div>
+      </div>
+      <div id="leafletMap" class="flex-1 w-full" style="min-height:300px"></div>
+    </div>
+  </div>
+
+  <!-- MODAL HAPUS 1 BARIS -->
+  <div id="deleteSingleModal" class="fixed inset-0 z-50 bg-black/75 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden border-2 border-red-500 shadow-2xl relative">
+      <div class="h-2 w-full hazard-stripes-red"></div>
+      <div class="p-6 space-y-4">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-xl bg-red-100 border-2 border-red-500 text-red-600 flex items-center justify-center flex-shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </div>
+          <div>
+            <h3 class="font-extrabold text-base text-slate-900 font-display uppercase">Hapus Laporan Ini?</h3>
+            <p class="text-xs text-slate-600">Baris data ini akan dihapus dari Google Sheets.</p>
+          </div>
+        </div>
+        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+          <div><span class="text-slate-500">ID Laporan:</span> <strong id="deleteTargetId" class="font-code text-red-600"></strong></div>
+          <div><span class="text-slate-500">Lokasi:</span> <strong id="deleteTargetLocation" class="text-slate-800"></strong></div>
+        </div>
+        <div class="flex gap-2 justify-end pt-2">
+          <button onclick="closeDeleteSingleModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100">Batal</button>
+          <button id="btnConfirmDeleteSingle" onclick="executeDeleteSingle()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow">Ya, Hapus Laporan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL HAPUS SEMUA DATA -->
+  <div id="deleteAllModal" class="fixed inset-0 z-50 bg-black/80 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full overflow-hidden border-2 border-red-600 shadow-2xl relative">
+      <div class="h-3 w-full hazard-stripes-red"></div>
+      <div class="p-6 space-y-4">
+        <h3 class="font-black text-lg text-red-600 font-display uppercase">HAPUS SELURUH DATA?</h3>
+        <p class="text-xs text-slate-700 leading-relaxed">
+          Semua baris data laporan pengaduan di Google Spreadsheet akan <strong>dihapus permanen</strong>. Header kolom tetap utuh.
+        </p>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 uppercase mb-1">
+            Ketik kata <strong class="text-red-600">HAPUS</strong> atau password <strong class="text-amber-600">sutami02</strong>:
+          </label>
+          <input type="text" id="confirmAllInput" placeholder="Ketik HAPUS atau sutami02..." class="w-full px-3 py-2 rounded-xl border-2 border-slate-300 text-slate-900 text-xs font-mono font-bold focus:outline-none focus:border-red-500">
+        </div>
+        <div class="flex gap-2 justify-end pt-2">
+          <button onclick="closeDeleteAllModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 font-bold text-xs hover:bg-slate-100">Batal</button>
+          <button id="btnConfirmDeleteAll" onclick="executeDeleteAll()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs shadow">Hapus Semua Sekarang</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCRIPT LOGIKA ANTI-STUCK -->
+  <script>
+    // DATA DI-INJEKSI LANGSUNG DARI SERVER (0 MILIDETIK)
+    var allReports = [];
+    try {
+      allReports = <?!= serverDataJson ?> || [];
+    } catch (e) {
+      allReports = [];
+    }
+
+    var currentFilterCategory = 'all';
+    var targetDeleteId = '';
+
+    // ===== WARNA BARIS SESUAI STATUS =====
+    function rowStatusClass(status) {
+      if (status === 'DIVERIFIKASI') return 'bg-blue-100 hover:bg-blue-200';
+      if (status === 'PENANGANAN') return 'bg-amber-100 hover:bg-amber-200';
+      if (status === 'SELESAI') return 'bg-emerald-100 hover:bg-emerald-200';
+      return 'bg-slate-100 hover:bg-slate-200'; // TERKIRIM KE PETUGAS / LAP. MASUK
+    }
+
+    function statusLabel(status) {
+      if (status === 'DIVERIFIKASI') return '🔵 DIVERIFIKASI';
+      if (status === 'PENANGANAN') return '🟡 PENANGANAN';
+      if (status === 'SELESAI') return '🟢 SELESAI';
+      return '⚪ LAP. MASUK';
+    }
+
+    function headerStatusClass(status) {
+      if (status === 'DIVERIFIKASI') return 'bg-blue-200';
+      if (status === 'PENANGANAN') return 'bg-amber-200';
+      if (status === 'SELESAI') return 'bg-emerald-200';
+      return 'bg-slate-200';
+    }
+
+    // ===== PETA & AKURASI GPS =====
+    // Tautan Google Maps dengan titik pin tepat sesuai koordinat tersimpan
+    function mapUrl(lat, lng) {
+      return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lat + ',' + lng);
+    }
+
+    function accuracyBadge(acc) {
+      if (acc === null || acc === undefined || acc === '') return '';
+      var n = Number(acc);
+      if (isNaN(n)) return '';
+      var cls = n > 50 ? 'text-red-600 font-bold' : (n > 20 ? 'text-amber-700 font-bold' : 'text-slate-500');
+      return ' <span class="text-[10px] ' + cls + '" title="Akurasi GPS saat laporan dikirim">(±' + n + ' m)</span>';
+    }
+
+    function loadData(isManual) {
+      var tbody = document.getElementById('tableBody');
+      var refreshIcon = document.getElementById('refreshIcon');
+      var refreshText = document.getElementById('refreshText');
+
+      if (refreshIcon) refreshIcon.classList.add('animate-spin');
+      if (refreshText) refreshText.innerText = 'Memperbarui...';
+
+      if (isManual) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-slate-500 font-medium"><div class="inline-block animate-spin w-7 h-7 border-3 border-amber-500 border-t-transparent rounded-full mb-2"></div><p class="font-bold text-slate-700">Mengambil data spreadsheet...</p></td></tr>';
+      }
+
+      var finished = false;
+      var timer = setTimeout(function() {
+        if (!finished) {
+          finished = true;
+          if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+          if (refreshText) refreshText.innerText = 'Perbarui Data';
+          if (allReports.length === 0) renderEmptyState(); else renderTable();
+        }
+      }, 6000);
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function(data) {
+            finished = true;
+            clearTimeout(timer);
+            if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+            if (refreshText) refreshText.innerText = 'Perbarui Data';
+            allReports = data || [];
+            updateStats();
+            renderTable();
+          })
+          .withFailureHandler(function(err) {
+            finished = true;
+            clearTimeout(timer);
+            if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+            if (refreshText) refreshText.innerText = 'Perbarui Data';
+            if (allReports.length === 0) renderEmptyState(); else renderTable();
+          })
+          .getReportsData();
+      } else {
+        clearTimeout(timer);
+        if (refreshIcon) refreshIcon.classList.remove('animate-spin');
+        if (refreshText) refreshText.innerText = 'Perbarui Data';
+        updateStats();
+        renderTable();
+      }
+    }
+
+    function updateStats() {
+      document.getElementById('statTotal').innerText = allReports.length;
+      var kritis = 0, penanganan = 0, selesai = 0;
+      allReports.forEach(function(r) {
+        if (r.severity === 'kritis') kritis++;
+        if (r.status === 'PENANGANAN') penanganan++;
+        if (r.status === 'SELESAI') selesai++;
+      });
+      document.getElementById('statKritis').innerText = kritis;
+      document.getElementById('statPenanganan').innerText = penanganan;
+      document.getElementById('statSelesai').innerText = selesai;
+    }
+
+    function setFilterCategory(cat) {
+      currentFilterCategory = cat;
+      ['all', 'jalan', 'longsor', 'jembatan', 'drainase'].forEach(function(c) {
+        var btn = document.getElementById('btnCat-' + c);
+        if (btn) {
+          btn.className = (c === cat)
+            ? 'px-3.5 py-1.5 rounded-lg text-xs font-bold border-2 border-black bg-amber-400 text-black shadow-sm'
+            : 'px-3.5 py-1.5 rounded-lg text-xs font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100';
+        }
+      });
+      renderTable();
+    }
+
+    function renderEmptyState() {
+      var tbody = document.getElementById('tableBody');
+      tbody.innerHTML = '<tr><td colspan="7" class="py-14 text-center">' +
+        '<div class="max-w-md mx-auto space-y-3">' +
+          '<div class="w-14 h-14 mx-auto rounded-2xl bg-amber-100 text-amber-700 border-2 border-amber-400 flex items-center justify-center text-2xl font-bold shadow-sm">📋</div>' +
+          '<h4 class="font-extrabold text-slate-800 text-base font-display uppercase tracking-wide">Belum Ada Laporan Pengaduan</h4>' +
+          '<p class="text-xs text-slate-500 leading-relaxed">Spreadsheet saat ini masih kosong atau belum ada formulir aduan yang dikirimkan warga.</p>' +
+          '<div class="pt-2 flex justify-center gap-2">' +
+            '<button onclick="createTestReport()" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 border-2 border-black text-black font-extrabold text-xs shadow flex items-center gap-1.5"><span>➕ Buat 1 Laporan Uji Coba</span></button>' +
+            '<button onclick="loadData(true)" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-xs">Segarkan</button>' +
+          '</div>' +
+        '</div>' +
+      '</td></tr>';
+    }
+
+    function renderTable() {
+      var query = (document.getElementById('searchInput').value || '').toLowerCase();
+      var tbody = document.getElementById('tableBody');
+
+      if (!allReports || allReports.length === 0) {
+        renderEmptyState();
+        return;
+      }
+
+      var filtered = allReports.filter(function(r) {
+        var matchCat = (currentFilterCategory === 'all') || (r.category === currentFilterCategory);
+        var matchSearch = !query ||
+          (r.roadName && r.roadName.toLowerCase().indexOf(query) !== -1) ||
+          (r.id && r.id.toLowerCase().indexOf(query) !== -1) ||
+          (r.reporterName && r.reporterName.toLowerCase().indexOf(query) !== -1) ||
+          (r.district && r.district.toLowerCase().indexOf(query) !== -1);
+        return matchCat && matchSearch;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-slate-500 font-bold">Tidak ada laporan yang sesuai pencarian.</td></tr>';
+        return;
+      }
+
+      var html = '';
+      filtered.forEach(function(r) {
+        var sevBadge = '<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-slate-100 text-slate-800 border">RINGAN</span>';
+        if (r.severity === 'kritis') sevBadge = '<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-red-100 text-red-800 border border-red-300 animate-pulse">🔴 KRITIS</span>';
+        else if (r.severity === 'berat') sevBadge = '<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-amber-100 text-amber-900 border border-amber-300">🟡 BERAT</span>';
+        else if (r.severity === 'sedang') sevBadge = '<span class="px-2 py-0.5 rounded font-bold text-[10px] bg-blue-100 text-blue-900 border border-blue-300">🔵 SEDANG</span>';
+
+        var mapLink = (r.lat && r.lng)
+          ? '<button type="button" onclick="openMap(\'' + jsArg(r.id) + '\')" class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 hover:text-amber-900 underline mt-1">📍 Peta Lokasi</button>' + accuracyBadge(r.accuracy)
+          : '';
+
+        var photoEl = r.imageUrl
+          ? '<button onclick="openPhoto(\'' + String(r.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')" title="Klik untuk membuka & mengunduh foto" class="w-12 h-12 rounded-lg overflow-hidden border-2 border-amber-400 shadow hover:scale-105 transition"><img src="' + r.imageUrl + '" class="w-full h-full object-cover"></button>'
+          : '<span class="text-slate-400 italic">Tanpa Foto</span>';
+
+        html += '<tr class="' + rowStatusClass(r.status) + ' cursor-pointer transition" title="Klik untuk melihat detail" onclick="onRowClick(event, \'' + String(r.id).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\')">';
+        html += '<td class="py-3 px-3"><span class="font-code font-bold text-amber-950 block">' + r.id + '</span><span class="text-[10px] text-slate-500 font-mono">' + r.timestamp + '</span></td>';
+        html += '<td class="py-3 px-3"><span class="font-extrabold text-slate-900 uppercase bg-slate-100 px-2 py-0.5 rounded border border-slate-200">' + r.category + '</span></td>';
+        html += '<td class="py-3 px-4"><div class="font-bold text-slate-900 text-sm">' + r.roadName + '</div><div class="text-xs text-slate-600">' + r.damageType + '</div><div class="text-[11px] text-slate-500">Kec: ' + r.district + (r.length ? ' • ' + r.length : '') + '</div>' + mapLink + '</td>';
+        html += '<td class="py-3 px-3">' + sevBadge + '</td>';
+        html += '<td class="py-3 px-3">' + photoEl + '</td>';
+        html += '<td class="py-3 px-3"><div class="font-bold text-slate-900">' + r.reporterName + '</div><a href="https://wa.me/' + (r.reporterPhone || '').replace(/[^0-9]/g, '') + '" target="_blank" class="text-emerald-700 hover:underline text-[11px] font-bold">💬 ' + r.reporterPhone + '</a></td>';
+        html += '<td class="py-3 px-4">' +
+          '<div class="flex items-center gap-2">' +
+            '<select onchange="changeStatus(' + r.rowIndex + ', this.value)" class="px-2 py-1.5 rounded-lg border-2 border-amber-400 bg-white font-bold text-xs text-slate-900">' +
+              '<option value="TERKIRIM KE PETUGAS"' + (r.status === 'TERKIRIM KE PETUGAS' ? ' selected' : '') + '>⚪ LAP. MASUK</option>' +
+              '<option value="DIVERIFIKASI"' + (r.status === 'DIVERIFIKASI' ? ' selected' : '') + '>🔵 DIVERIFIKASI</option>' +
+              '<option value="PENANGANAN"' + (r.status === 'PENANGANAN' ? ' selected' : '') + '>🟡 PENANGANAN</option>' +
+              '<option value="SELESAI"' + (r.status === 'SELESAI' ? ' selected' : '') + '>🟢 SELESAI</option>' +
+            '</select>' +
+            '<button onclick="promptDeleteSingle(\'' + r.id + '\', \'' + (r.roadName || r.id).replace(/'/g, "\\'") + '\')" class="p-1.5 rounded-lg bg-red-100 hover:bg-red-200 border border-red-300 text-red-700 transition" title="Hapus Laporan Ini">' +
+              '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>' +
+            '</button>' +
+          '</div>' +
+        '</td></tr>';
+      });
+
+      tbody.innerHTML = html;
+    }
+
+    function changeStatus(rowIndex, newStatus) {
+      // Perbarui data lokal supaya warna baris & statistik langsung berubah
+      allReports.forEach(function(r) {
+        if (String(r.rowIndex) === String(rowIndex)) r.status = newStatus;
+      });
+      updateStats();
+      renderTable();
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run.updateReportStatus(rowIndex, newStatus);
+      }
+    }
+
+    // ===== MODAL DETAIL LAPORAN =====
+    function onRowClick(ev, id) {
+      // Abaikan klik pada dropdown status, tombol, link, dan foto
+      if (ev.target.closest('select, option, button, a, img')) return;
+      openDetailModal(id);
+    }
+
+    function escHtml(s) {
+      return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function humanizeKey(k) {
+      return String(k).replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, function(c) { return c.toUpperCase(); });
+    }
+
+    function detailItem(label, value, extraClass) {
+      var v = (value === null || value === undefined || value === '') ? '<span class="text-slate-400 italic">-</span>' : value;
+      return '<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 ' + (extraClass || '') + '">' +
+        '<div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider font-display mb-0.5">' + label + '</div>' +
+        '<div class="text-sm font-semibold text-slate-900 break-words">' + v + '</div></div>';
+    }
+
+    function openDetailModal(id) {
+      var r = null;
+      for (var i = 0; i < allReports.length; i++) {
+        if (String(allReports[i].id) === String(id)) { r = allReports[i]; break; }
+      }
+      if (!r) return;
+
+      document.getElementById('detailId').innerText = r.id;
+      document.getElementById('detailTime').innerText = r.timestamp || '';
+      document.getElementById('detailHeader').className = 'px-5 py-4 border-b-2 border-black flex items-start justify-between gap-3 flex-shrink-0 ' + headerStatusClass(r.status);
+
+      var sevText = String(r.severity || 'ringan').toUpperCase();
+      var sevColor = 'bg-slate-100 text-slate-800 border-slate-300';
+      if (r.severity === 'kritis') sevColor = 'bg-red-100 text-red-800 border-red-300';
+      else if (r.severity === 'berat') sevColor = 'bg-amber-100 text-amber-900 border-amber-300';
+      else if (r.severity === 'sedang') sevColor = 'bg-blue-100 text-blue-900 border-blue-300';
+      var sevHtml = '<span class="px-2 py-0.5 rounded font-bold text-xs border ' + sevColor + '">' + escHtml(sevText) + '</span>';
+
+      var statusHtml = '<span class="px-2 py-0.5 rounded font-bold text-xs border border-black ' + headerStatusClass(r.status) + '">' + statusLabel(r.status) + ' <span class="text-slate-600 font-mono font-medium">(' + escHtml(r.status) + ')</span></span>';
+
+      var coord = (r.lat && r.lng) ? escHtml(r.lat) + ', ' + escHtml(r.lng) : '';
+      var mapHtml = (r.lat && r.lng)
+        ? '<button type="button" onclick="openMap(\'' + jsArg(r.id) + '\')" class="text-amber-700 hover:text-amber-900 underline font-bold">📍 Buka Peta Lokasi</button>' +
+          ' <a href="' + mapUrl(r.lat, r.lng) + '" target="_blank" rel="noopener" class="text-slate-500 hover:text-slate-800 underline text-xs ml-2">Google Maps ↗</a>'
+        : '';
+
+      var phoneDigits = String(r.reporterPhone || '').replace(/[^0-9]/g, '');
+      var waHtml = r.reporterPhone
+        ? '<a href="https://wa.me/' + phoneDigits + '" target="_blank" class="text-emerald-700 hover:underline font-bold">💬 ' + escHtml(r.reporterPhone) + '</a>'
+        : '';
+
+      var accHtml = '';
+      if (r.accuracy !== '' && r.accuracy !== undefined && r.accuracy !== null) {
+        var accNum = Number(r.accuracy);
+        var accNote = accNum > 50 ? ' <span class="text-red-600 text-xs font-bold">(sinyal GPS lemah, titik bisa meleset)</span>'
+                    : (accNum > 20 ? ' <span class="text-amber-700 text-xs font-bold">(cukup)</span>'
+                    : ' <span class="text-emerald-700 text-xs font-bold">(baik)</span>');
+        accHtml = '±' + escHtml(r.accuracy) + ' meter' + accNote;
+      }
+
+      var photoHtml = r.imageUrl
+        ? '<button type="button" onclick="openPhoto(\'' + jsArg(r.id) + '\')" title="Klik untuk memperbesar" class="block w-full rounded-xl overflow-hidden border-2 border-amber-400 shadow bg-slate-100"><img src="' + escHtml(r.imageUrl) + '" class="w-full max-h-72 object-contain"></button>' +
+          '<div class="flex flex-wrap gap-2 mt-2">' +
+            '<button type="button" onclick="openPhoto(\'' + jsArg(r.id) + '\')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border-2 border-black text-black font-extrabold text-xs">🔍 Buka Foto</button>' +
+            '<button type="button" onclick="downloadPhoto(\'' + jsArg(r.id) + '\')" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 border-2 border-black text-black font-extrabold text-xs">⬇️ Unduh Foto</button>' +
+          '</div>'
+        : '<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-400 italic text-sm text-center">Tanpa Foto</div>';
+
+      var html = '';
+      html += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">';
+      html += detailItem('ID Laporan', '<span class="font-code">' + escHtml(r.id) + '</span>');
+      html += detailItem('Tanggal / Waktu', escHtml(r.timestamp));
+      html += detailItem('Kategori', escHtml(String(r.category || '').toUpperCase()));
+      html += detailItem('Tingkat Bahaya', sevHtml);
+      html += detailItem('Nama Jalan / Lokasi', escHtml(r.roadName), 'sm:col-span-2');
+      html += detailItem('Jenis Kerusakan', escHtml(r.damageType));
+      html += detailItem('Kecamatan / Desa', escHtml(r.district));
+      html += detailItem('Panjang / Keterangan', escHtml(r.length));
+      html += detailItem('Koordinat', '<span class="font-code">' + coord + '</span>' + (mapHtml ? '<div class="mt-1">' + mapHtml + '</div>' : ''));
+      html += detailItem('Akurasi GPS', accHtml);
+      html += detailItem('Nama Pelapor', escHtml(r.reporterName));
+      html += detailItem('Nomor HP / WhatsApp', waHtml);
+      html += detailItem('Status Penanganan', statusHtml, 'sm:col-span-2');
+
+      // Kolom tambahan lain dari Google Sheet (jika ada) ikut ditampilkan otomatis
+      var known = ['id','timestamp','category','roadName','damageType','district','length','lat','lng','severity','imageUrl','reporterName','reporterPhone','status','rowIndex','accuracy'];
+      Object.keys(r).forEach(function(k) {
+        if (known.indexOf(k) !== -1) return;
+        var val = r[k];
+        if (val === null || val === undefined || val === '' || typeof val === 'object') return;
+        html += detailItem(escHtml(humanizeKey(k)), escHtml(val), 'sm:col-span-2');
+      });
+      html += '</div>';
+
+      html += '<div><div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider font-display mb-1">Foto Bukti</div>' + photoHtml + '</div>';
+
+      document.getElementById('detailBody').innerHTML = html;
+      var m = document.getElementById('detailModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeDetailModal() {
+      var m = document.getElementById('detailModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    // ===== BUKA & UNDUH FOTO =====
+    var currentPhotoReport = null;
+
+    function jsArg(s) {
+      return String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    function findReportById(id) {
+      for (var i = 0; i < allReports.length; i++) {
+        if (String(allReports[i].id) === String(id)) return allReports[i];
+      }
+      return null;
+    }
+
+    function openPhoto(id) {
+      var r = findReportById(id);
+      if (!r || !r.imageUrl) return;
+      currentPhotoReport = r;
+      document.getElementById('photoViewerImg').src = r.imageUrl;
+      document.getElementById('photoCaption').innerText = r.id + (r.roadName ? ' — ' + r.roadName : '');
+      var m = document.getElementById('photoModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closePhotoModal() {
+      var m = document.getElementById('photoModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      document.getElementById('photoViewerImg').src = '';
+      currentPhotoReport = null;
+    }
+
+    function openPhotoNewTab() {
+      if (currentPhotoReport && currentPhotoReport.imageUrl) window.open(currentPhotoReport.imageUrl, '_blank');
+    }
+
+    function triggerAnchorDownload(href, filename, newTab) {
+      var a = document.createElement('a');
+      a.href = href;
+      if (filename) a.download = filename;
+      if (newTab) { a.target = '_blank'; a.rel = 'noopener'; }
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function downloadPhoto(id) {
+      var r = id ? findReportById(id) : currentPhotoReport;
+      if (!r || !r.imageUrl) return;
+      var url = String(r.imageUrl);
+      var filename = 'Foto-' + String(r.id || 'laporan').replace(/[^\w\-]/g, '_') + '.jpg';
+
+      // Foto tersimpan sebagai data base64
+      if (url.indexOf('data:') === 0) {
+        triggerAnchorDownload(url, filename, false);
+        return;
+      }
+
+      // Foto di Google Drive -> pakai tautan unduh langsung
+      if (/drive\.google\.com|docs\.google\.com|googleusercontent\.com/.test(url)) {
+        var m = url.match(/\/d\/([\w-]+)/) || url.match(/[?&]id=([\w-]+)/);
+        if (m && m[1]) {
+          triggerAnchorDownload('https://drive.google.com/uc?export=download&id=' + m[1], filename, true);
+          return;
+        }
+      }
+
+      // Sumber lain -> coba unduh sebagai file, jika diblokir buka di tab baru
+      fetch(url, { mode: 'cors' })
+        .then(function(res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.blob(); })
+        .then(function(blob) {
+          var objUrl = URL.createObjectURL(blob);
+          triggerAnchorDownload(objUrl, filename, false);
+          setTimeout(function() { URL.revokeObjectURL(objUrl); }, 5000);
+        })
+        .catch(function() {
+          window.open(url, '_blank');
+        });
+    }
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        var mm = document.getElementById('mapModal');
+        if (mm && !mm.classList.contains('hidden')) { closeMapModal(); return; }
+        var pm = document.getElementById('photoModal');
+        if (pm && !pm.classList.contains('hidden')) { closePhotoModal(); return; }
+        closeDetailModal();
+      }
+    });
+
+    // ===== PETA LEAFLET (3 MODE: JALAN, SATELIT, HYBRID) =====
+    var leafletMap = null, mapMarkersGroup = null;
+
+    function ensureLeafletMap() {
+      if (typeof L === 'undefined') {
+        alert('Pustaka peta (Leaflet) gagal dimuat. Periksa koneksi internet lalu muat ulang halaman.');
+        return false;
+      }
+      if (leafletMap) return true;
+
+      var esriImg = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+      var esriOpt = { maxZoom: 20, maxNativeZoom: 18, attribution: 'Tiles &copy; Esri' };
+
+      var jalan = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+      });
+      var satelit = L.tileLayer(esriImg, esriOpt);
+      var hybrid = L.layerGroup([
+        L.tileLayer(esriImg, esriOpt),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18 }),
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18 })
+      ]);
+
+      leafletMap = L.map('leafletMap', { layers: [jalan], zoomControl: true, maxZoom: 20 }).setView([-10.1772, 123.607], 13);
+      L.control.layers({ '🗺️ Jalan': jalan, '🛰️ Satelit': satelit, '🏷️ Hybrid': hybrid }, null, { position: 'topright', collapsed: false }).addTo(leafletMap);
+      L.control.scale({ imperial: false }).addTo(leafletMap);
+      mapMarkersGroup = L.layerGroup().addTo(leafletMap);
+      return true;
+    }
+
+    function pinIcon(sev) {
+      var color = '#64748b';
+      if (sev === 'kritis') color = '#dc2626';
+      else if (sev === 'berat') color = '#f59e0b';
+      else if (sev === 'sedang') color = '#3b82f6';
+      return L.divIcon({
+        className: 'pin-wrap',
+        html: '<div class="pin" style="background:' + color + '"></div>',
+        iconSize: [26, 26],
+        iconAnchor: [13, 31],
+        popupAnchor: [0, -32]
+      });
+    }
+
+    function markerPopup(r) {
+      var acc = (r.accuracy !== '' && r.accuracy != null) ? '<br><span style="font-size:11px;color:#64748b">Akurasi GPS ±' + escHtml(r.accuracy) + ' m</span>' : '';
+      return '<div style="min-width:190px">' +
+        '<b>' + escHtml(r.id) + '</b><br>' + escHtml(r.roadName) +
+        '<br><span style="font-size:11px">' + escHtml(r.damageType) + ' • ' + escHtml(String(r.severity || '').toUpperCase()) + '</span>' +
+        '<br><span style="font-size:11px">' + escHtml(statusLabel(r.status)) + '</span>' + acc +
+        '<br><a href="' + mapUrl(r.lat, r.lng) + '" target="_blank" rel="noopener" style="font-size:11px;font-weight:700">Buka di Google Maps ↗</a></div>';
+    }
+
+    function showMapModal(title, subtitle, gmapsHref) {
+      document.getElementById('mapTitle').innerText = title;
+      document.getElementById('mapSubtitle').innerText = subtitle || '';
+      var g = document.getElementById('mapGmapsLink');
+      if (gmapsHref) { g.href = gmapsHref; g.classList.remove('hidden'); }
+      else { g.classList.add('hidden'); }
+      var m = document.getElementById('mapModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeMapModal() {
+      var m = document.getElementById('mapModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function openMap(id) {
+      var r = findReportById(id);
+      if (!r) return;
+      var lat = parseFloat(r.lat), lng = parseFloat(r.lng);
+      if (isNaN(lat) || isNaN(lng)) { alert('Laporan ini tidak memiliki koordinat.'); return; }
+      if (!ensureLeafletMap()) { window.open(mapUrl(lat, lng), '_blank'); return; }
+
+      showMapModal(r.id + (r.roadName ? ' — ' + r.roadName : ''), lat.toFixed(7) + ', ' + lng.toFixed(7), mapUrl(lat, lng));
+
+      setTimeout(function() {
+        leafletMap.invalidateSize();
+        mapMarkersGroup.clearLayers();
+        var acc = Number(r.accuracy);
+        if (!isNaN(acc) && acc > 0) {
+          L.circle([lat, lng], { radius: acc, color: '#f59e0b', weight: 2, fillColor: '#fbbf24', fillOpacity: 0.18 }).addTo(mapMarkersGroup);
+        }
+        var mk = L.marker([lat, lng], { icon: pinIcon(r.severity) }).addTo(mapMarkersGroup);
+        mk.bindPopup(markerPopup(r));
+        leafletMap.setView([lat, lng], 18);
+        mk.openPopup();
+      }, 80);
+    }
+
+    function openAllMap() {
+      var pts = [];
+      (allReports || []).forEach(function(r) {
+        var lat = parseFloat(r.lat), lng = parseFloat(r.lng);
+        if (!isNaN(lat) && !isNaN(lng)) pts.push({ r: r, lat: lat, lng: lng });
+      });
+      if (!pts.length) { alert('Belum ada laporan yang memiliki koordinat.'); return; }
+      if (!ensureLeafletMap()) return;
+
+      showMapModal('Peta Sebaran Laporan', pts.length + ' titik laporan • 🔴 Kritis  🟠 Berat  🔵 Sedang  ⚪ Ringan', '');
+
+      setTimeout(function() {
+        leafletMap.invalidateSize();
+        mapMarkersGroup.clearLayers();
+        var bounds = [];
+        pts.forEach(function(p) {
+          var mk = L.marker([p.lat, p.lng], { icon: pinIcon(p.r.severity) }).addTo(mapMarkersGroup);
+          mk.bindPopup(markerPopup(p.r));
+          bounds.push([p.lat, p.lng]);
+        });
+        if (bounds.length === 1) leafletMap.setView(bounds[0], 17);
+        else leafletMap.fitBounds(bounds, { padding: [40, 40], maxZoom: 17 });
+      }, 80);
+    }
+
+    function promptDeleteSingle(id, roadName) {
+      targetDeleteId = id;
+      document.getElementById('deleteTargetId').innerText = id;
+      document.getElementById('deleteTargetLocation').innerText = roadName;
+      document.getElementById('deleteSingleModal').classList.remove('hidden');
+      document.getElementById('deleteSingleModal').classList.add('flex');
+    }
+
+    function closeDeleteSingleModal() {
+      targetDeleteId = '';
+      document.getElementById('deleteSingleModal').classList.add('hidden');
+      document.getElementById('deleteSingleModal').classList.remove('flex');
+    }
+
+    function executeDeleteSingle() {
+      if (!targetDeleteId) return;
+      var btn = document.getElementById('btnConfirmDeleteSingle');
+      btn.disabled = true;
+      btn.innerText = 'Menghapus...';
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function() {
+            btn.disabled = false;
+            btn.innerText = 'Ya, Hapus Laporan';
+            closeDeleteSingleModal();
+            loadData(true);
+          })
+          .withFailureHandler(function(err) {
+            btn.disabled = false;
+            btn.innerText = 'Ya, Hapus Laporan';
+            alert('Gagal: ' + err);
+          })
+          .deleteReportById(targetDeleteId);
+      }
+    }
+
+    function openDeleteAllModal() {
+      document.getElementById('confirmAllInput').value = '';
+      document.getElementById('deleteAllModal').classList.remove('hidden');
+      document.getElementById('deleteAllModal').classList.add('flex');
+    }
+
+    function closeDeleteAllModal() {
+      document.getElementById('deleteAllModal').classList.add('hidden');
+      document.getElementById('deleteAllModal').classList.remove('flex');
+    }
+
+    function executeDeleteAll() {
+      var inputVal = document.getElementById('confirmAllInput').value.trim();
+      if (inputVal !== 'HAPUS' && inputVal !== 'sutami02') {
+        alert('Konfirmasi salah! Ketik "HAPUS" atau password "sutami02".');
+        return;
+      }
+      var btn = document.getElementById('btnConfirmDeleteAll');
+      btn.disabled = true;
+      btn.innerText = 'Sedang membersihkan data...';
+
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        google.script.run
+          .withSuccessHandler(function() {
+            btn.disabled = false;
+            btn.innerText = 'Hapus Semua Sekarang';
+            closeDeleteAllModal();
+            allReports = [];
+            updateStats();
+            renderEmptyState();
+          })
+          .withFailureHandler(function(err) {
+            btn.disabled = false;
+            btn.innerText = 'Hapus Semua Sekarang';
+            alert('Gagal: ' + err);
+          })
+          .deleteAllReports();
+      }
+    }
+
+    function createTestReport() {
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        var tbody = document.getElementById('tableBody');
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-amber-700 font-bold"><div class="inline-block animate-spin w-5 h-5 border-2 border-amber-500 border-t-transparent rounded-full mr-2"></div>Membuat 1 data pengaduan uji coba di spreadsheet...</td></tr>';
+        google.script.run
+          .withSuccessHandler(function() { loadData(true); })
+          .withFailureHandler(function(err) { alert('Gagal: ' + err); loadData(true); })
+          .createSampleReport();
+      }
+    }
+
+    // ===== CETAK LAPORAN KE PDF =====
+    function printReport() {
+      var query = (document.getElementById('searchInput').value || '').toLowerCase();
+      var data = (allReports || []).filter(function(r) {
+        var matchCat = (currentFilterCategory === 'all') || (r.category === currentFilterCategory);
+        var matchSearch = !query ||
+          (r.roadName && r.roadName.toLowerCase().indexOf(query) !== -1) ||
+          (r.id && r.id.toLowerCase().indexOf(query) !== -1) ||
+          (r.reporterName && r.reporterName.toLowerCase().indexOf(query) !== -1) ||
+          (r.district && r.district.toLowerCase().indexOf(query) !== -1);
+        return matchCat && matchSearch;
+      });
+
+      if (!data.length) { alert('Tidak ada data untuk dicetak.'); return; }
+
+      var esc = function(s) {
+        return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      };
+
+      var kritis = 0, penanganan = 0, selesai = 0;
+      data.forEach(function(r) {
+        if (r.severity === 'kritis') kritis++;
+        if (r.status === 'PENANGANAN') penanganan++;
+        if (r.status === 'SELESAI') selesai++;
+      });
+
+      var rows = '';
+      data.forEach(function(r, i) {
+        rows += '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td><b>' + esc(r.id) + '</b><br>' + esc(r.timestamp) + '</td>' +
+          '<td>' + esc(String(r.category || '').toUpperCase()) + '</td>' +
+          '<td><b>' + esc(r.roadName) + '</b><br>' + esc(r.damageType) + '<br>Kec: ' + esc(r.district) + (r.length ? ' • ' + esc(r.length) : '') +
+            ((r.lat && r.lng) ? '<br>Koord: ' + esc(r.lat) + ', ' + esc(r.lng) + (r.accuracy ? ' (±' + esc(r.accuracy) + ' m)' : '') : '') + '</td>' +
+          '<td>' + esc(String(r.severity || '').toUpperCase()) + '</td>' +
+          '<td>' + (r.imageUrl ? '<img src="' + esc(r.imageUrl) + '" style="width:60px;height:60px;object-fit:cover;border:1px solid #999">' : '-') + '</td>' +
+          '<td><b>' + esc(r.reporterName) + '</b><br>' + esc(r.reporterPhone) + '</td>' +
+          '<td><b>' + esc(r.status) + '</b></td>' +
+        '</tr>';
+      });
+
+      var tgl = new Date().toLocaleString('id-ID');
+      var html = '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Laporan Pengaduan PUPR</title>' +
+        '<style>' +
+        '@page { size: A4 landscape; margin: 12mm; }' +
+        'body { font-family: Arial, sans-serif; font-size: 11px; color: #111; }' +
+        'h1 { font-size: 18px; margin: 0 0 2px; } .sub { color: #555; margin-bottom: 10px; }' +
+        '.sum { margin: 8px 0 12px; } .sum span { display: inline-block; margin-right: 18px; }' +
+        'table { width: 100%; border-collapse: collapse; }' +
+        'th, td { border: 1px solid #444; padding: 5px 6px; vertical-align: top; text-align: left; }' +
+        'th { background: #fbbf24; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+        'tr { page-break-inside: avoid; } thead { display: table-header-group; }' +
+        '</style></head><body>' +
+        '<h1>LAPORAN PENGADUAN KERUSAKAN JALAN - DINAS PUPR</h1>' +
+        '<div class="sub">Dicetak: ' + esc(tgl) + '</div>' +
+        '<div class="sum"><span>Total: <b>' + data.length + '</b></span><span>Kritis: <b>' + kritis + '</b></span>' +
+        '<span>Sedang Ditangani: <b>' + penanganan + '</b></span><span>Selesai: <b>' + selesai + '</b></span></div>' +
+        '<table><thead><tr><th>No</th><th>ID / Tanggal</th><th>Kategori</th><th>Lokasi &amp; Detail</th><th>Bahaya</th><th>Foto</th><th>Pelapor</th><th>Status</th></tr></thead>' +
+        '<tbody>' + rows + '</tbody></table></body></html>';
+
+      var w = window.open('', '_blank');
+      if (!w) { alert('Pop-up diblokir browser. Izinkan pop-up untuk halaman ini lalu coba lagi.'); return; }
+      w.document.write(html);
+      w.document.close();
+      setTimeout(function() { w.focus(); w.print(); }, 800);
+    }
+
+    // Tampilkan data langsung saat halaman dibuka (0 milidetik!)
+    updateStats();
+    if (allReports && allReports.length > 0) {
+      renderTable();
+    } else {
+      renderEmptyState();
+    }
+
+  </script>
+</body>
+</html>

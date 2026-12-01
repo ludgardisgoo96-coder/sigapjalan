@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Pengaduan</string>
+    <string name="app_tagline">SIGAP JALAN PUPR</string>
+    <string name="nav_form">Formulir Lapor</string>
+    <string name="nav_history">Riwayat Saya</string>
+    <string name="empty_complaints_title">Belum Ada Laporan Masuk</string>
+    <string name="empty_complaints_subtitle">Buat laporan kerusakan jalan, longsor, jembatan, atau drainase melalui tab Formulir Lapor.</string>
+    <string name="error_generic">Terjadi kesalahan saat memproses permintaan Anda.</string>
+    <string name="action_retry">Coba Lagi</string>
+    <string name="action_submit">Kirim Pengaduan Kerusakan</string>
+    <string name="action_cancel">Batal</string>
+</resources>
