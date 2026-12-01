@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Pengaduan"
+rootProject.name = "SJMobile"
 
 include(":app")
